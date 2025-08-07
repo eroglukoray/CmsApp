@@ -1,0 +1,68 @@
+
+version: '3.9'
+
+services:
+  postgres-user:
+    image: postgres
+    container_name: postgres-user
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: CmsUserDb
+    ports:
+      - "5433:5432"
+    networks:
+      - cms-net
+
+  postgres-content:
+    image: postgres
+    container_name: postgres-content
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: CmsContentDb
+    ports:
+      - "5434:5432"
+    networks:
+      - cms-net
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "15672:15672"
+      - "5672:5672"
+    networks:
+      - cms-net
+
+  user-service:
+    build:
+      context: .
+      dockerfile: UserService/Dockerfile
+    ports:
+      - "7002:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=postgres-user;Port=5432;Database=CmsUserDb;Username=postgres;Password=
+    depends_on:
+      - postgres-user
+    networks:
+      - cms-net
+
+  content-service:
+    build:
+      context: .
+      dockerfile: ContentService/Dockerfile
+    ports:
+      - "7001:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=postgres-content;Port=5432;Database=CmsContentDb;Username=postgres;Password=
+    depends_on:
+      - postgres-content
+    networks:
+      - cms-net
+
+networks:
+  cms-net:
+    driver: bridge

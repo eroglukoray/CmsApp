@@ -1,4 +1,6 @@
+using CmsApp.ContentService.Services;
 using CmsApp.Shared.DTOs.Contents;
+using CmsApp.Shared.DTOs.Users;
 using ContentService.Data;
 using ContentService.Models;
 using Microsoft.AspNetCore.Mvc;
@@ -18,22 +20,30 @@ public class ContentController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromServices] UserHttpClient userHttp)
     {
         var contents = await _context.Contents.ToListAsync();
 
-        var result = contents.Select(c => new ContentDto
+        var result = new List<object>();
+
+        foreach (var content in contents)
         {
-            Id = c.Id,
-            Title = c.Title,
-            Body = c.Body,
-            CreatedAt = c.CreatedAt,
-            UpdatedAt = c.UpdatedAt
-        });
+            var user = await userHttp.GetUserByIdAsync(content.UserId);
+
+            result.Add(new
+            {
+                content.Id,
+                content.Title,
+                content.Body,
+                content.CreatedAt,
+                content.UpdatedAt,
+                content.UserId,
+                UserFullName = user != null ? $"{user.FirstName} {user.LastName}" : "Unknown"
+            });
+        }
 
         return Ok(result);
     }
-
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(Guid id)
     {
@@ -61,7 +71,8 @@ public class ContentController : ControllerBase
             Id = Guid.NewGuid(),
             Title = request.Title,
             Body = request.Body,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            UserId = request.UserId
         };
 
         await _context.Contents.AddAsync(content);
@@ -79,6 +90,7 @@ public class ContentController : ControllerBase
 
         content.Title = request.Title;
         content.Body = request.Body;
+        content.UserId = request.UserId; 
         content.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync();
@@ -96,5 +108,26 @@ public class ContentController : ControllerBase
         await _context.SaveChangesAsync();
 
         return NoContent();
+    }
+
+    [HttpGet("with-user/{userId}")]
+    public async Task<IActionResult> GetUserContentsWithOwner(Guid userId, [FromServices] UserHttpClient userHttp)
+    {
+        var user = await userHttp.GetUserByIdAsync(userId);
+        if (user == null)
+            return NotFound("User not found");
+
+        var contents = _context.Contents
+            .Where(c => c.UserId == userId)
+            .Select(c => new
+            {
+                ContentId = c.Id,
+                Title = c.Title,
+                Body = c.Body,
+                CreatedAt = c.CreatedAt,
+                UserFullName = $"{user.FirstName} {user.LastName}"
+            }).ToList();
+
+        return Ok(contents);
     }
 }
